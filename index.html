@@ -185,6 +185,7 @@ table.rep tr.tot td{font-weight:700}
 /* нижняя панель */
 nav{flex:none;background:var(--surf);border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding-bottom:env(safe-area-inset-bottom)}
 .tab{border:0;background:none;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mute);border-top:3px solid transparent;margin-top:-1px}
+.tab span{text-align:center;line-height:1.15;padding:0 2px}
 .tab svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tab.on{color:var(--ink);border-top-color:var(--acc);font-weight:650}
 
@@ -216,6 +217,15 @@ nav{flex:none;background:var(--surf);border-top:1px solid var(--line);display:gr
 .fl .t small{display:block;color:var(--mute);font-size:14px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fl .v{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 .fl .v small{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+/* упрощённая версия: статус объекта в списке и главная вкладка карточки */
+.fl .t small.st{font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.fl .t small.st.occ{color:var(--paid)}
+.tenant.plain{border:0;margin:0;padding:0}
+.callbtn>span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
+.callbtn>span small{font-size:12px;font-weight:500;color:var(--mute);font-variant-numeric:normal}
+.askbtn{width:100%;margin-top:10px}
+.bal.nocall>:first-child{margin-top:0}
+.sumblk{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 /* сводка-таблица */
 .srow,.shead{display:grid;grid-template-columns:minmax(0,1fr) 92px 96px;gap:10px;align-items:center;padding:11px 14px;width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;color:inherit;font-size:15px}
 .shead{border-top:0;padding-top:9px;padding-bottom:7px;font-size:12.5px;color:var(--mute);font-weight:600}
@@ -315,7 +325,7 @@ input.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <script>
 'use strict';
 /* ================= основа ================= */
-const VERSION='2.0.0';
+const VERSION='2.1.0';
 /* Android-приложение: при сборке на GitHub сюда подставляется «владелец/репозиторий», откуда берутся новые версии APK */
 const GH_REPO='';
 const KEY='kvartiry.v1', DEVKEY='kvartiry.device';
@@ -367,6 +377,7 @@ const ICON={
   ops:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   ten:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/>',
   more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>',
   set:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
   back:'<path d="M15 5l-7 7 7 7"/>', plus:'<path d="M12 5v14M5 12h14"/>', edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   left:'<path d="M14 6l-6 6 6 6"/>', right:'<path d="M10 6l6 6-6 6"/>'
@@ -421,8 +432,20 @@ const MOD_HINT={contacts:'Включено. Список арендаторов 
   journal:'Включено. Появилась вкладка «Сводка»',notif:'Включено. Настройте вверху этого экрана',sync:'Включено. Подключите вверху этого экрана',pin:'Включено. Задайте код вверху этого экрана'};
 /* эти три — настройки устройства, остальные хранятся в данных и синхронизируются */
 const DEV_MODS=['notif','sync','pin'];
-const on=k=>!!((DEV_MODS.includes(k)?dev.mods:db.cfg.mods)||{})[k];
-const modOn=f=>!f.mod||[].concat(f.mod).some(on);
+/* «Совсем упрощённая версия»: только объекты, платёжный календарь и настройки.
+   Из возможностей в ней остаются параметры объекта; остальные считаются выключенными, но их переключатели не сбрасываются. */
+const simple=()=>!!db.cfg.simple;
+const on=k=>DEV_MODS.includes(k)?!!(dev.mods||{})[k]:simple()?k==='params':!!(db.cfg.mods||{})[k];
+/* поле формы: only:'simple' — только в упрощённой версии, simple:1 — видно в ней, даже если его возможность выключена */
+const modOn=f=>f.only==='simple'?simple():(simple()&&!!f.simple)||!f.mod||[].concat(f.mod).some(on);
+function setSimple(v){
+  db.cfg.simple=v?1:0;
+  if(!v){   // то, что заполнили в упрощённой версии, не должно пропасть из виду в обычной
+    const m=detectMods();db.cfg.mods=Object.assign({},db.cfg.mods);
+    for(const k of['params','house','contract'])if(m[k])db.cfg.mods[k]=1;
+  }
+  db.cfg.upd=Date.now();inval();genCharges();save();
+}
 const taxMode=()=>on('money')?db.cfg.tax:'none';
 function setMod(k,v){
   if(DEV_MODS.includes(k)){
@@ -704,7 +727,7 @@ function alerts(){
 
 /* ================= навигация ================= */
 let tab='flats',stack=[{v:'flats'}];
-const ROOT={flats:{v:'flats'},sum:{v:'summary'},more:{v:'more'}};
+const ROOT={flats:{v:'flats'},sum:{v:'summary'},cal:{v:'cal'},more:{v:'more'}};
 const cur=()=>stack[stack.length-1];
 function go(r){cur().sc=$('#app').scrollTop;stack.push(r);render('top')}
 function back(n){n=n||1;while(n-->0&&stack.length>1)dropDraftPhotos(stack.pop());render('restore')}
@@ -738,7 +761,8 @@ function flatContracts(f){return db.contracts.filter(c=>c.flat===f.id&&isActive(
 function sortFlats(a,b){return addrShort(a).localeCompare(addrShort(b),'ru')||String(a.num).localeCompare(String(b.num),'ru',{numeric:true})}
 
 P.flats=r=>{
-  const head=hd('Объекты',db.flats.length?`${db.flats.length} ${plural(db.flats.length,'объект','объекта','объектов')}, сдано ${db.flats.filter(f=>flatContracts(f).length).length}`:'',syncChip()+plusBtn('new','data-col="flats"','Добавить объект'));
+  const head=hd('Объекты',db.flats.length?`${db.flats.length} ${plural(db.flats.length,'объект','объекта','объектов')}, ${simple()?'заселено':'сдано'} ${db.flats.filter(f=>flatContracts(f).length).length}`:'',syncChip()+plusBtn('new','data-col="flats"','Добавить объект'));
+  if(simple()&&db.flats.length)return head+(db.flats.length>6?`<input class="search" type="search" placeholder="Поиск по названию, адресу, жильцу" data-in="q" value="${esc(r.q||'')}">`:'')+`<div id="list">${flatList(r)}</div>`;
   if(!db.flats.length)return head+`<div class="empty card">
     <p>Добавьте первый объект — достаточно адреса. Потом заселите арендатора: ФИО, дата заезда и сумма платежа. Приложение само посчитает, кто, когда и сколько должен заплатить.</p>
     <div class="btns"><button class="btn" data-a="new" data-col="flats">Добавить объект</button>
@@ -753,8 +777,14 @@ function flatList(r){
   if(!fl.length)return'<div class="empty">Ничего не найдено</div>';
   return`<div class="grp">${fl.map(flatItem).join('')}</div>`;
 }
+/* «Заселена с … по …» — по самой ранней действующей аренде объекта */
+function occText(c,word){return`${word} с ${fD(c.dateStart||c.firstDue)}${c.dateEnd?' по '+fD(c.dateEnd):''}`}
 function flatItem(f){
   const cs=flatContracts(f);
+  if(simple()){   // название крупно, под ним адрес, под адресом статус
+    const c=[...cs].sort((a,b)=>(a.dateStart||'')<(b.dateStart||'')?-1:1)[0];
+    return`<button class="fl" data-a="go" data-v="flat" data-id="${f.id}"><div class="t"><b>${esc(flatName(f))}</b>${flatSub(f)?`<small>${esc(flatSub(f))}</small>`:''}<small class="st${c?' occ':''}">${c?occText(c,'Заселена'):'Свободна'}</small></div></button>`;
+  }
   let sub,right;
   if(!cs.length){
     const owed=db.contracts.filter(c=>c.flat===f.id).reduce((s,c)=>s+Math.max(0,ci(c).bal),0);
@@ -884,8 +914,95 @@ function payHist(c){
     <button class="row tap" data-a="go" data-v="contract" data-id="${c.id}"><div class="t"><b>Все платежи</b><small>Начисления и оплаты по месяцам</small></div></button></div>`;
 }
 function lastCheck(m){const lr=lastReading(m.id);const a=m.lastCheck||'',b=lr?lr.date:'';return a>b?a:b||null}
+/* ================= упрощённая версия ================= */
+/* главная вкладка объекта: кто живёт, кому звонить, фото и сумма оплаты */
+function simpleMain(f,cs){
+  const call=(lbl,p)=>`<a class="btn ghost callbtn" href="tel:${esc(telHref(p))}">${PHONE_SVG}<span><small>${lbl}</small>${esc(p)}</span></a>`;
+  const ask=(txt,col,id)=>`<button class="btn ghost sm askbtn" data-a="edit" data-col="${col}" data-id="${id}">${txt}</button>`;
+  const disp=f.ukDisp?call('Диспетчер',f.ukDisp):ask('Указать телефон диспетчера','flats',f.id);
+  if(!cs.length)return`<div class="empty card"><p>Свободна</p><button class="btn" data-a="movein" data-id="${f.id}">Заселить арендатора</button></div><section class="bal nocall">${disp}</section>`;
+  const t=today();
+  return cs.map((c,k)=>{
+    const tn=G('tenants',c.tenant)||{},i=ci(c),n=(tn.photos||[]).length;
+    const sg=c.firstDue?segs(c):[],day=+String((sg.filter(x=>x.s<=t).pop()||sg[0]||{}).s||'').slice(8)||0;
+    return`<section class="bal">
+      <div class="lbl">Арендатор</div>
+      <div class="tenant plain"><div class="trow"><button class="name" data-a="edit" data-col="tenants" data-id="${tn.id||''}">${esc(tn.fio||'Арендатор')}</button>
+        ${tn.id?`<button class="ib" data-a="edit" data-col="tenants" data-id="${tn.id}" aria-label="Изменить арендатора">${svg('edit')}</button>`:''}</div>
+        <div class="since">${occText(c,'Заселён')}</div></div>
+      ${tn.phone?call('Арендатор',tn.phone):tn.id?ask('Указать телефон арендатора','tenants',tn.id):''}
+      ${k===0?disp:''}
+      ${tn.id?`<button class="btn ghost callbtn" data-a="go" data-v="photos" data-id="${tn.id}">${PHOTO_SVG}<span><small>Документы арендатора</small>Фотографии${n?' · '+n:''}</span></button>`:''}
+      <div class="sumblk"><div class="lbl">Сумма оплаты</div><div class="big">${fM(amtAt(c,t))}</div>
+        <div class="sub">в месяц${day?`, каждое ${day}-е число`:''}${i.next?`<br>следующий платёж ${fDl(i.next)}`:''}</div>
+        ${i.overdue>0?`<div class="line neg">Не оплачено: <b>${fM(i.overdue)}</b></div>`:''}</div>
+      <div class="btns" style="margin:14px 0 0"><button class="btn ghost sm" data-a="edit" data-col="contracts" data-id="${c.id}">Изменить условия</button><button class="btn danger sm" data-a="go" data-v="close" data-id="${c.id}">Выселить</button></div>
+    </section>`}).join('');
+}
+const PHOTO_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8.5 6l1.5-2.5h4L15.5 6"/><circle cx="12" cy="13" r="3.5"/></svg>';
+P.photos=r=>{
+  const t=G('tenants',r.id);
+  return hd('Фотографии',esc(t.fio||''))+`<div class="grp">${phGrid(t)}</div>
+    <p class="hint" style="margin:8px 4px 0">${(t.photos||[]).length?'Нажмите на фото, чтобы открыть его целиком или удалить.':'Добавьте фото документов жильца, например паспорта.'}</p>`;
+};
+/* платёжный календарь: кто, когда и сколько платит в выбранном месяце.
+   Строки — начисления по графику (прошедшие) и будущие платежи; статус считается по разнесённым оплатам. */
+function calRows(m){
+  const t=today(),rows=[],old=[];
+  for(const c of db.contracts){
+    const f=G('flats',c.flat);if(!f)continue;
+    const i=ci(c),tn=G('tenants',c.tenant)||{};
+    for(const x of i.ch){
+      if(x.kind==='deposit')continue;
+      const paid=(i.al.get(x.id)||{paid:0}).paid,amt=r2(x.amount),left=Math.max(0,r2(amt-paid));
+      const s=left<=0.004?'paid':paid>0?'part':x.date<t?'debt':'today';
+      if(ym(x.date)===m)rows.push({c,f,tn,date:x.date,amt,left,s});
+      else if(ym(x.date)<m&&m===ym(t)&&left>0.004)old.push({c,f,tn,date:x.date,amt,left,s});
+    }
+    if(!isActive(c))continue;
+    let adv=Math.max(0,-i.bal);   // оплачено вперёд — гасит ближайшие будущие платежи
+    for(const d of dues(c,eom(m))){
+      if(d<=t)continue;
+      const amt=amtAt(c,d),cov=Math.min(adv,amt);adv=r2(adv-cov);
+      if(ym(d)===m)rows.push({c,f,tn,date:d,amt,left:r2(amt-cov),s:amt-cov<=0.004?'paid':cov>0?'part':'wait'});
+    }
+  }
+  const byD=(a,b)=>a.date<b.date?-1:a.date>b.date?1:flatName(a.f).localeCompare(flatName(b.f),'ru');
+  return{rows:rows.sort(byD),old:old.sort(byD)};
+}
+/* сколько нужно внести, чтобы у жильца было оплачено всё по эту дату включительно */
+function calDue(c,date){
+  const i=ci(c),t=today();let s=0;
+  for(const x of i.ch)if(x.kind!=='deposit'&&x.date<=date)s+=Math.max(0,r2(x.amount)-(i.al.get(x.id)||{paid:0}).paid);
+  if(date>t&&isActive(c)){let adv=Math.max(0,-i.bal);for(const d of dues(c,date)){if(d<=t)continue;const a=amtAt(c,d),cov=Math.min(adv,a);adv-=cov;s+=a-cov}}
+  return r2(s);
+}
+const CAL_CHIP={paid:['paid','оплачено'],part:['soon',''],debt:['debt','не оплачено'],today:['soon','ждём сегодня'],wait:['','ждём']};
+const WDAY=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+function calRow(x,withDate){
+  const[cl,tx]=CAL_CHIP[x.s];
+  return`<button class="row" data-a="${x.s==='paid'?'calundo':'calpay'}" data-id="${x.c.id}" data-d="${x.date}" data-left="${x.left}"><div class="t"><b>${esc(flatName(x.f))}</b><small>${withDate?fD(x.date)+' · ':''}${esc(shortFio(x.tn.fio))}</small></div><div class="v"><b style="font-weight:650">${fM(x.amt)}</b><small><span class="chip ${cl}">${x.s==='part'?'осталось '+fM(x.left):tx}</span></small></div></button>`;
+}
+P.cal=r=>{
+  const t=today(),m=r.m||ym(t),{rows,old}=calRows(m);
+  let o=hd('Платёжный календарь','',syncChip());
+  if(!db.contracts.length)return o+`<div class="empty card"><p>Календарь появится, когда вы добавите объект и заселите арендатора.</p><button class="btn" data-a="tab" data-t="flats">К списку объектов</button></div>`;
+  o+=`<div class="mon"><button class="ib" data-a="mon" data-d="-1" aria-label="Предыдущий месяц">${svg('left')}</button><b>${fYM(m)}</b><button class="ib" data-a="mon" data-d="1" aria-label="Следующий месяц">${svg('right')}</button></div>`;
+  const plan=rows.reduce((s,x)=>s+x.amt,0),left=rows.reduce((s,x)=>s+x.left,0);
+  o+=`<section class="ledger"><div class="lg3" style="margin-top:0"><div><small>Ожидается</small><b>${fM(plan)}</b></div><div><small>Оплачено</small><b class="pos">${fM(plan-left)}</b></div><div><small>Осталось</small><b>${fM(left)}</b></div></div></section>`;
+  if(old.length)o+=`<div class="gt">Не оплачено за прошлые месяцы<span style="color:var(--debt)">${fM(old.reduce((s,x)=>s+x.left,0))}</span></div><div class="grp">${old.map(x=>calRow(x,true)).join('')}</div>`;
+  if(!rows.length)o+=`<div class="empty">В ${MONP[+m.slice(5)-1]} платежей нет</div>`;
+  let last='';
+  for(const x of rows){
+    if(x.date!==last){if(last)o+='</div>';last=x.date;o+=`<div class="gt">${cap(fDl(x.date))}<span>${x.date===t?'сегодня, ':''}${WDAY[pd(x.date).getDay()]}</span></div><div class="grp">`}
+    o+=calRow(x);
+  }
+  if(last)o+='</div>';
+  return o+`<p class="hint" style="margin:14px 4px 0">Нажмите на строку, чтобы отметить оплату. Нажатие на оплаченную строку отменяет последнюю отметку.</p>`;
+};
+
 /* вкладки карточки объекта: в базовом режиме вкладок нет — всё на одном экране */
-const ftabs=()=>[['pay','Арендатор'],on('params')&&['params','Параметры'],on('util')&&['meters','Счётчики и счета'],on('house')&&['info','Общая информация'],(on('money')||on('contract'))&&['more','Дополнительно']].filter(Boolean);
+const ftabs=()=>[['pay','Главная'],on('params')&&['params','Параметры'],on('util')&&['meters','Счётчики и счета'],on('house')&&['info','Общая информация'],(on('money')||on('contract'))&&['more','Дополнительно']].filter(Boolean);
 P.flat=r=>{
   const f=G('flats',r.id),t=today(),tabs=ftabs(),ft=tabs.some(x=>x[0]===r.ft)?r.ft:'pay';
   const all=db.contracts.filter(c=>c.flat===f.id);
@@ -894,6 +1011,7 @@ P.flat=r=>{
   let o=hd(flatName(f),esc(flatSub(f)),editBtn('flats',f.id));
   if(tabs.length>1)o+=`<div class="ftabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${ft===k}" class="${ft===k?'on':''}" data-a="ftab" data-t="${k}">${l}</button>`).join('')}</div>`;
   /* --- жилец и оплата --- */
+  if(ft==='pay'&&simple())return o+simpleMain(f,cs);
   if(ft==='pay'){
     if(cs.length)o+=cs.map(c=>payBlock(c,r)+payHist(c)).join('');
     else o+=`<div class="empty card"><p>Объект свободен.${f.rentBase&&on('params')?' Ставка — '+fM(f.rentBase)+'.':''}</p><button class="btn" data-a="movein" data-id="${f.id}">Заселить арендатора</button></div>`;
@@ -904,7 +1022,7 @@ P.flat=r=>{
   /* --- параметры --- */
   if(ft==='params'){
     o+=`<div class="btns" style="margin-top:0"><button class="btn" data-a="edit" data-col="flats" data-id="${f.id}">Изменить параметры</button></div>`;
-    const par=[['Адрес',f.address],['Название',f.name],['Тип',f.type],['Номер',f.num],['Комнат',f.rooms],['Этаж',f.floor],['Подъезд',f.entrance],['Площадь',f.area?f.area+' м²':''],['Кадастровый номер',f.cadastral,'copy'],['Собственник',f.owner],['Ставка аренды',f.rentBase,'money']].filter(x=>x[1]);
+    const par=[['Адрес',f.address],['Название',f.name],['Тип',f.type],['Номер',f.num],['Комнат',f.rooms],['Этаж',f.floor],['Подъезд',f.entrance],['Площадь',f.area?f.area+' м²':''],['Кадастровый номер',f.cadastral,'copy'],['Собственник',f.owner],['Ставка аренды',f.rentBase,'money'],simple()&&['Телефон диспетчера',f.ukDisp,'tel']].filter(x=>x&&x[1]);
     o+=`<div class="gt">Основное</div><div class="grp">${par.map(kvRow).join('')}</div>`;
     const acc=[['Ключи',f.keys],['Wi-Fi',f.wifi],['Пароль Wi-Fi',f.wifiPass,'secret']].filter(x=>x[1]);
     if(acc.length)o+=`<div class="gt">Доступ</div><div class="grp">${acc.map(kvRow).join('')}</div>`;
@@ -1162,14 +1280,19 @@ P.more=()=>{
   if(on('notif'))sec.push(row('notif','Уведомления и календарь',`${nf().on?'Включены, в '+esc(nf().time):'Выключены'}${nf().popup?', сводка дня при открытии':''}`));
   if(on('pin'))sec.push(row('security','Код-пароль',dev.pin?'Включён':'Не задан'));
   if(cfgVisible())sec.push(`<button class="row tap" data-a="edit" data-col="cfg"><div class="t"><b>Параметры учёта</b><small>Настройки включённых возможностей</small></div></button>`);
-  return hd('Настройки')
-    +(sec.length?`<div class="grp">${sec.join('')}</div>`:'')
-    +`<div class="gt"${sec.length?'':' style="margin-top:4px"'}>Данные</div><div class="grp">${row('backup','Резервная копия',dev.lastBackup?'Сохранена '+fD(ymd(new Date(dev.lastBackup))):'Сохранить все данные в файл или загрузить из файла')}</div>
+  const simRow=`<div class="grp"><label class="row"><div class="t"><b>Совсем упрощённая версия</b><small>Только объекты, платёжный календарь и настройки. Остальные настройки скрываются</small></div><input type="checkbox" class="sw" data-simple="1" aria-label="Совсем упрощённая версия" ${simple()?'checked':''}></label></div>`;
+  const about=`<div class="gt">О приложении</div><div class="grp"><div class="row"><div class="t"><b>Версия ${VERSION}${IS_NATIVE?' · Android':''}</b><small>Данные хранятся на этом устройстве${syncReady()?' и в вашем репозитории в зашифрованном виде':''}</small></div><button class="btn ghost sm" data-a="update">Обновить</button></div>${apkUpdateHTML()}</div>`;
+  /* в упрощённой версии других настроек нет; копия данных и обновление остаются — без них можно потерять данные */
+  if(simple())return hd('Настройки')+simRow
+    +`<p class="hint" style="margin:8px 4px 0">Выключите, чтобы вернуть остальные настройки и возможности. При переключении данные не удаляются.</p>
+    <div class="gt">Данные</div><div class="grp">${row('backup','Резервная копия',dev.lastBackup?'Сохранена '+fD(ymd(new Date(dev.lastBackup))):'Сохранить все данные в файл или загрузить из файла')}</div>`+about;
+  return hd('Настройки')+simRow
+    +(sec.length?`<div class="grp" style="margin-top:12px">${sec.join('')}</div>`:'')
+    +`<div class="gt">Данные</div><div class="grp">${row('backup','Резервная копия',dev.lastBackup?'Сохранена '+fD(ymd(new Date(dev.lastBackup))):'Сохранить все данные в файл или загрузить из файла')}</div>
   <div class="gt">Дополнительные возможности</div>
   <p class="hint" style="margin:0 4px 8px">Базовый учёт — объекты, жильцы, платежи и долги. Остальное включайте, только если пользуетесь. Выключение ничего не удаляет: разделы и поля просто скрываются.</p>
   <div class="grp">${MODS.map(([k,t,s])=>`<label class="row"><div class="t"><b>${t}</b><small>${s}</small></div><input type="checkbox" class="sw" data-mod="${k}" aria-label="${t}" ${on(k)?'checked':''}></label>`).join('')}</div>
-  <div class="gt">Оформление</div><div class="seg">${[['auto','Как в системе'],['light','Светлая'],['dark','Тёмная']].map(([k,l])=>`<button class="${th===k?'on':''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div>
-  <div class="gt">О приложении</div><div class="grp"><div class="row"><div class="t"><b>Версия ${VERSION}${IS_NATIVE?' · Android':''}</b><small>Данные хранятся на этом устройстве${syncReady()?' и в вашем репозитории в зашифрованном виде':''}</small></div><button class="btn ghost sm" data-a="update">Обновить</button></div>${apkUpdateHTML()}</div>`;
+  <div class="gt">Оформление</div><div class="seg">${[['auto','Как в системе'],['light','Светлая'],['dark','Тёмная']].map(([k,l])=>`<button class="${th===k?'on':''}" data-a="theme" data-t="${k}">${l}</button>`).join('')}</div>`+about;
 };
 
 P.reports=r=>{
@@ -1310,6 +1433,7 @@ const F={
     {k:'_copy',l:'Общая информация как у объекта',t:'select',mod:'house',show:d=>d._new&&db.flats.length>0,opts:()=>[['','— заполнить заново —'],...db.flats.map(f=>[f.id,flatLabel(f)]).sort((a,b)=>a[1].localeCompare(b[1],'ru'))],hint:'Скопирует адрес, УК и аварийные телефоны'},
     {k:'address',l:'Адрес',req:1,ph:()=>on('params')?'Город, улица, дом, корпус':'Город, улица, дом, квартира'},
     {k:'name',l:'Название',ph:'Например: Студия у метро',hint:'Необязательно. Показывается крупно, адрес — под ним'},
+    {k:'ukDisp',l:'Телефон диспетчера',t:'tel',only:'simple',hint:'Управляющая компания или аварийная служба дома'},
     {k:'type',l:'Тип',t:'select',half:1,mod:'params',opts:()=>opt(FLAT_TYPES)},{k:'num',l:'Номер',half:1,ph:'12',mod:'params'},
     {k:'rooms',l:'Комнат',t:'num',half:1,mod:'params'},{k:'floor',l:'Этаж',half:1,mod:'params'},
     {k:'rentBase',l:'Ставка аренды, ₽',t:'money',mod:'params'},
@@ -1321,7 +1445,7 @@ const F={
     {t:'sec',l:'Опись имущества',adv:1,mod:'params'},
     {k:'inv',t:'rows',add:'Добавить предмет',adv:1,mod:'params',sub:[{k:'n',l:'Предмет'},{k:'q',l:'Кол-во',t:'num'},{k:'s',l:'Состояние'}]},
     {t:'sec',l:'Прочее',adv:1,mod:'params'},{k:'notes',l:'Заметки',t:'area',adv:1,mod:'params'}],
-    advHint:'площадь, подъезд, ключи, Wi-Fi, опись',
+    advHint:()=>simple()?'тип, номер, комнаты, площадь, ключи, Wi-Fi, опись':'площадь, подъезд, ключи, Wi-Fi, опись',
     defaults:()=>({type:'Квартира',_new:1}),
     onChange:(d,k)=>{if(k==='_copy'){const src=G('flats',d._copy);if(src)d.address=src.address||''}}},
   flatAccounts:{title:'Лицевые счета',fields:[
@@ -1354,14 +1478,16 @@ const F={
     {k:'fio',l:'ФИО арендатора',req:1,ph:'Фамилия Имя Отчество'},
     {k:'phone',l:'Телефон',t:'tel',ph:'Необязательно'},
     {t:'photos',l:'Фото документов, например паспорта'},
-    {k:'dateStart',l:'Дата заезда',t:'date',req:1,half:1},{k:'rent',l:'Платёж в месяц, ₽',t:'money',req:1,half:1},
-    {t:'note',l:'Платёж — каждый месяц в число заезда. Если жилец заехал раньше, укажите настоящую дату заезда, а после сохранения внесите одной суммой всё, что он уже заплатил.'}],
+    {k:'dateStart',l:()=>simple()?'Заселён с':'Дата заезда',t:'date',req:1,half:1},{k:'dateEnd',l:'Заселён по',t:'date',half:1,only:'simple'},
+    {k:'rent',l:'Платёж в месяц, ₽',t:'money',req:1,half:1},
+    {t:'note',l:()=>simple()?'Платёж — каждый месяц в число заезда. Дату «по» можно не указывать. Оплаты отмечаются в платёжном календаре.'
+      :'Платёж — каждый месяц в число заезда. Если жилец заехал раньше, укажите настоящую дату заезда, а после сохранения внесите одной суммой всё, что он уже заплатил.'}],
     defaults:p=>{const f=p.flat&&G('flats',p.flat);return{dateStart:today(),rent:f&&f.rentBase?String(f.rentBase):'',photos:[]}}},
   contracts:{title:()=>on('contract')?'Договор':'Условия аренды',fields:[
     {k:'flat',l:'Объект',t:'select',req:1,opts:flatOpts,show:d=>on('contract')||d._newc},
     {k:'tenant',l:'Арендатор',t:'select',req:1,show:d=>on('contract')||d._newc,opts:()=>db.tenants.map(t=>[t.id,t.fio||'Без имени']).sort((a,b)=>a[1].localeCompare(b[1],'ru')),extra:'<button type="button" class="btn ghost sm" data-a="newtenant" style="margin-top:6px">+ Новый арендатор</button>'},
-    {k:'rent',l:'Аренда в месяц, ₽',t:'money',req:1,half:1},{k:'dateStart',l:'Дата заезда',t:'date',req:1,half:1},
-    {k:'firstDue',l:'Первый платёж',t:'date',req:1,half:1,mod:'contract'},{k:'dateEnd',l:'Окончание договора',t:'date',half:1,mod:'contract'},
+    {k:'rent',l:'Аренда в месяц, ₽',t:'money',req:1,half:1},{k:'dateStart',l:()=>simple()?'Заселён с':'Дата заезда',t:'date',req:1,half:1},
+    {k:'firstDue',l:'Первый платёж',t:'date',req:1,half:1,mod:'contract'},{k:'dateEnd',l:()=>simple()?'Заселён по':'Окончание договора',t:'date',half:1,mod:'contract',simple:1},
     {t:'note',l:()=>on('contract')?'Платёж — каждый месяц в то же число, что и первый.':'Платёж — каждый месяц в число заезда.'},
     {k:'deposit',l:'Залог, ₽',t:'money',mod:'deposit'},
     {k:'num',l:'Номер договора',half:1,adv:1,mod:'contract'},{k:'payer',l:'Кто арендатор',t:'select',half:1,adv:1,mod:'contract',opts:()=>[['person','физлицо'],['company','юрлицо или ИП']]},
@@ -1451,6 +1577,7 @@ const F={
 const cfgVisible=()=>F.cfg.fields.some(f=>f.k&&modOn(f)&&(!f.show||f.show(db.cfg)));
 
 const NEW_TITLE={movein:'Заселение',flats:'Новый объект',tenants:'Новый арендатор',contracts:'Новый договор',meters:'Новый счётчик',readings:'Новое показание',payments:'Новая оплата',charges:'Новое начисление',expenses:'Новый расход',tasks:'Новая задача'};
+const fLabel=f=>typeof f.l==='function'?f.l():f.l;
 function fieldHTML(f,v,path,draft){
   if(f.t==='sec')return`<div class="fsec">${esc(f.l)}</div>`;
   if(f.t==='note')return`<p class="hint">${esc(typeof f.l==='function'?f.l():f.l)}</p>`;
@@ -1458,7 +1585,7 @@ function fieldHTML(f,v,path,draft){
   if(f.t==='photos')return`<div class="fld"><span>${esc(f.l)}</span>${phGrid({id:'draft',photos:(draft&&draft.photos)||[]},'sm')}</div>`;
   const cls='fld'+(f.half?' half':'');
   const ph=typeof f.ph==='function'?f.ph():f.ph;
-  const lab=`<span>${esc(f.l)}${f.req?'':''}</span>`;
+  const lab=`<span>${esc(fLabel(f))}</span>`;
   const hint=f.hint?`<em>${esc(f.hint)}</em>`:'';
   const val=v==null?'':v;
   switch(f.t){
@@ -1495,8 +1622,10 @@ P.edit=r=>{
   let o=hd(isNew?newTtl:ttl,r.def?esc(flatLabel(G(r.col,r.id))):r.col==='movein'?esc(flatLabel(G('flats',r.p.flat))):'');
   if(ch&&ch.auto)o+=`<p class="hint">Это начисление создано по графику. После правки оно перестанет обновляться при изменении суммы платежа.</p>`;
   const vis=def.fields.filter(f=>modOn(f)&&(!f.show||f.show(d))),fh=f=>fieldHTML(f,f.k?d[f.k]:null,f.k,d);
-  const adv=vis.filter(f=>f.adv),ah=typeof def.advHint==='function'?def.advHint():def.advHint;
-  o+=`<form class="form" id="form" onsubmit="return false">${vis.filter(f=>!f.adv).map(fh).join('')}
+  /* в упрощённой версии все параметры объекта уходят под «Дополнительно», чтобы форма оставалась короткой */
+  const isAdv=f=>!!f.adv||(simple()&&[].concat(f.mod||[]).includes('params'));
+  const adv=vis.filter(isAdv),ah=typeof def.advHint==='function'?def.advHint():def.advHint;
+  o+=`<form class="form" id="form" onsubmit="return false">${vis.filter(f=>!isAdv(f)).map(fh).join('')}
     ${adv.length?`<div class="advt"><button type="button" class="btn ghost sm" data-a="advtoggle">${d._adv?'Скрыть дополнительные поля':'Дополнительно'}</button>${!d._adv&&ah?`<em class="hint" style="display:block;margin:6px 0 0">${esc(ah)}</em>`:''}</div>${d._adv?adv.map(fh).join(''):''}`:''}</form>`;
   /* без списка арендаторов жилец удаляется вместе со своей арендой — отдельной кнопки нет */
   const canDel=!isNew&&r.col!=='cfg'&&!r.def&&!(r.col==='tenants'&&!on('contacts'));
@@ -1519,7 +1648,7 @@ function collect(def,d,isNew){
     else if(f.t==='rows'){v=(Array.isArray(v)?v:[]).map(rw=>{const o={};f.sub.forEach(s=>{let x=rw[s.k];if(s.t==='money'||s.t==='num')x=numv(x);else x=String(x??'').trim();o[s.k]=x});return o}).filter(o=>Object.values(o).some(x=>x!==''&&x!=null))}
     else if(typeof v==='string')v=v.trim();
     if(hidden){if(v!=null&&v!==''&&v!==0&&!(Array.isArray(v)&&!v.length))out[f.k]=v;continue}
-    if(f.req&&(v==null||v===''))return{err:`Заполните поле «${f.l}»`};
+    if(f.req&&(v==null||v===''))return{err:`Заполните поле «${fLabel(f)}»`};
     out[f.k]=v;
   }
   return{out};
@@ -1531,11 +1660,12 @@ function doSave(){
   if(err){toast(err);return}
   if(r.col==='movein'){
     if(!(out.rent>0)){toast('Укажите сумму платежа в месяц');return}
+    if(out.dateEnd&&out.dateEnd<out.dateStart){toast('Дата «по» раньше даты заселения');return}
     const tn=put('tenants',{fio:out.fio,phone:out.phone||'',photos:clone(d.photos||[])});
-    put('contracts',{flat:r.p.flat,tenant:tn.id,rent:out.rent,dateStart:out.dateStart,firstDue:out.dateStart,status:'active',utilMode:'tenant',payer:'person'});
+    put('contracts',Object.assign({flat:r.p.flat,tenant:tn.id,rent:out.rent,dateStart:out.dateStart,firstDue:out.dateStart,status:'active',utilMode:'tenant',payer:'person'},out.dateEnd?{dateEnd:out.dateEnd}:{}));
     r.done=1;genCharges();save();back();toast('Арендатор заселён');return;
   }
-  if(r.col==='contracts'&&out.dateEnd&&out.dateStart&&out.dateEnd<out.dateStart){toast('Окончание договора раньше начала');return}
+  if(r.col==='contracts'&&out.dateEnd&&out.dateStart&&out.dateEnd<out.dateStart){toast(simple()?'Дата «по» раньше даты заселения':'Окончание договора раньше начала');return}
   if(r.col==='contracts'&&!(out.rent>0)){toast('Укажите сумму платежа в месяц');return}
   if(r.col==='cfg'){db.cfg=Object.assign({},db.cfg,out,{upd:Date.now()});save();back();toast('Сохранено');return}
   if(r.col==='flats'&&!r.def){
@@ -1593,7 +1723,7 @@ function doDelete(){
   render('restore');toast('Удалено');
 }
 function routeOk(r){
-  const m={flat:'flats',contract:'contracts',tenant:'tenants',meter:'meters',util:'contracts',close:'contracts'};
+  const m={flat:'flats',contract:'contracts',tenant:'tenants',photos:'tenants',meter:'meters',util:'contracts',close:'contracts'};
   if(m[r.v])return!!G(m[r.v],r.id);
   if(r.v==='readings')return!!G('flats',r.flat);
   if(r.v==='edit'&&r.col==='movein')return!!(r.p&&G('flats',r.p.flat));
@@ -2146,7 +2276,7 @@ function demo(){
 
 /* ================= отрисовка ================= */
 function render(mode){
-  if(tab==='sum'&&!on('journal')){tab='flats';stack=[clone(ROOT.flats)]}
+  if((tab==='sum'&&!on('journal'))||(tab==='cal'&&!simple())){tab='flats';stack=[clone(ROOT.flats)]}
   const app=$('#app'),r=cur();
   if(!routeOk(r)){while(stack.length>1&&!routeOk(cur()))stack.pop()}
   const keep=app.scrollTop;
@@ -2154,7 +2284,7 @@ function render(mode){
   app.innerHTML=html;
   app.scrollTop=mode==='top'?0:mode==='restore'?(cur().sc||0):keep;
   hydratePhotos();
-  $('#nav').innerHTML=[['flats','Объекты','obj'],on('journal')&&['sum','Сводка','ops'],['more','Настройки','set']].filter(Boolean)
+  $('#nav').innerHTML=[['flats','Объекты','obj'],on('journal')&&['sum','Сводка','ops'],simple()&&['cal','Платёжный<br>календарь','cal'],['more','Настройки','set']].filter(Boolean)
     .map(([k,l,ic])=>`<button class="tab${tab===k?' on':''}" data-tab="${k}">${svg(ic)}<span>${l}</span></button>`).join('');
 }
 let toastT;
@@ -2223,6 +2353,15 @@ const A={
     setTimeout(()=>{const ins=$$(`[name^="${d.k}.${getPath(r.draft,d.k).length-1}."]`);if(ins[0])ins[0].focus()},30)},
   rowdel:d=>{const r=cur(),a=getPath(r.draft,d.k);if(Array.isArray(a))a.splice(+d.i,1);render('keep')},
   mon:d=>{const r=cur();r.m=addYM(r.m||ym(today()),+d.d);render('keep')},
+  /* платёжный календарь: отметить оплаченным всё по дату строки включительно */
+  calpay:d=>{const c=G('contracts',d.id);if(!c)return;const a=calDue(c,d.d);if(a<=0.004){render('keep');return}
+    const who=`${flatName(G('flats',c.flat))} · ${shortFio((G('tenants',c.tenant)||{}).fio)}`;
+    if(!confirm(`Отметить оплату ${fM(a)}?\n${who}`+(a>(+d.left||0)+0.004?`\nСюда входит всё неоплаченное по ${fD(d.d)}.`:'')))return;
+    put('payments',{contract:c.id,date:today(),amount:a,kind:'pay',method:'transfer'});save();render('keep');toast(`Оплата ${fM(a)} отмечена`)},
+  calundo:d=>{const ps=db.payments.filter(p=>p.contract===d.id&&p.kind==='pay').sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.created||0)-(b.created||0));
+    const p=ps[ps.length-1];if(!p)return;
+    if(!confirm(`Отменить последнюю отметку об оплате?\n${fM(p.amount)} от ${fD(p.date)}`))return;
+    del('payments',p.id);save();render('keep');toast('Отметка об оплате отменена')},
   year:d=>{const r=cur();r.y=(r.y||+today().slice(0,4))+(+d.d);render('keep')},
   filt:d=>{cur().f=d.f;render('keep')},
   pd:()=>{const r=cur();r.pd=!r.pd;render('keep')},
@@ -2313,6 +2452,7 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='imp'){importFile(el.files[0]);el.value='';return}
   if(el.dataset.photo){const fs=[...el.files];el.value='';addPhotos(el.dataset.photo,fs);return}
+  if(el.dataset.simple){setSimple(el.checked);render('top');toast(el.checked?'Упрощённая версия включена':'Обычная версия: настройки снова доступны');return}
   if(el.dataset.mod){const k=el.dataset.mod,v=el.checked;
     if(!setMod(k,v)){el.checked=!v;return}
     render('keep');toast(v?MOD_HINT[k]||'Включено':'Выключено. Данные сохранены');return}
